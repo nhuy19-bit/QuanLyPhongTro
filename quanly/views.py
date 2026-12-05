@@ -43,6 +43,7 @@ from pathlib import Path
 
 
 from django.http import HttpResponse
+from django.db import transaction
 
 
 
@@ -850,6 +851,18 @@ def thong_ke(request):
 
 
 
+    # Thống kê điện nước theo kỳ ghi chỉ số của tháng hiện tại.
+    tong_so_dien = tong_so_nuoc = 0
+    tong_tien_dien = tong_tien_nuoc = 0
+    dien_nuoc_thang = DienNuoc.objects.filter(
+        thang__year=hom_nay.year, thang__month=hom_nay.month
+    )
+    for dn in dien_nuoc_thang:
+        tong_so_dien += max(0, dn.chi_so_dien_moi - dn.chi_so_dien_cu)
+        tong_so_nuoc += max(0, dn.chi_so_nuoc_moi - dn.chi_so_nuoc_cu)
+        tong_tien_dien += dn.tien_dien()
+        tong_tien_nuoc += dn.tien_nuoc()
+
     # Tổng tiền chưa thanh toán
 
     tong_du_no = ThanhToan.objects.filter(
@@ -911,6 +924,12 @@ def thong_ke(request):
         # Thống kê doanh thu và công nợ
 
         'doanh_thu_thang': doanh_thu_thang,
+        'tong_so_dien': tong_so_dien,
+        'tong_so_nuoc': tong_so_nuoc,
+        'tong_tien_dien': tong_tien_dien,
+        'tong_tien_nuoc': tong_tien_nuoc,
+        'tong_tien_dien_nuoc': tong_tien_dien + tong_tien_nuoc,
+
 
         'tong_du_no': tong_du_no,
 
@@ -1073,6 +1092,9 @@ def hopdong_pdf(request, hopdong_id):
         if not nguoi_thue or hop_dong.nguoi_thue_id != nguoi_thue.pk:
             return HttpResponse('Bạn không có quyền xem hợp đồng này.', status=403)
 
+    if not hop_dong.chinh_sach_hop_le:
+        return HttpResponse('Người thuê chưa xác nhận chính sách hiện hành.', status=403)
+
     # Dùng font Arial để hiển thị tiếng Việt trên Windows.
 
     font_regular = Path(r'C:\Windows\Fonts\arial.ttf')
@@ -1122,9 +1144,9 @@ def hopdong_pdf(request, hopdong_id):
 
         bottomMargin=1.7 * cm,
 
-        title=f'Hop dong thue phong {hop_dong.pk}',
+        title=f'Hợp đồng thuê phòng {hop_dong.pk}',
 
-        author='He thong Quan ly phong tro',
+        author='Hệ thống Quản lý phòng trọ',
 
     )
 
@@ -1222,7 +1244,7 @@ def hopdong_pdf(request, hopdong_id):
 
         try:
 
-            return f'{value:,.0f} VNĐ'.replace(',', '.')
+            return f'{value:,.0f} VNĐ'
 
         except (TypeError, ValueError):
 
@@ -1516,6 +1538,11 @@ def hopdong_pdf(request, hopdong_id):
 
     ]))
 
+    story.append(Paragraph('ĐIỀU 5. CHÍNH SÁCH THUÊ PHÒNG ĐÃ XÁC NHẬN', styles['ContractHeading']))
+    for dieu in hop_dong.noi_dung_chinh_sach.splitlines():
+        story.append(Paragraph(escape(dieu), styles['ContractBody']))
+    story.append(Paragraph('Người thuê xác nhận trên hệ thống lúc: ' + timezone.localtime(hop_dong.ngay_dong_y_chinh_sach).strftime('%H:%M - %d/%m/%Y'), styles['ContractBody']))
+    story.append(Spacer(1, 0.3 * cm))
     story.append(signature_table)
 
 
@@ -1538,6 +1565,26 @@ def hopdong_pdf(request, hopdong_id):
 
     return response
 
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def dong_y_chinh_sach(request, hopdong_id):
+    tai_khoan = getattr(request.user, 'tai_khoan', None)
+    nguoi_thue = getattr(tai_khoan, 'ho_so_nguoi_thue', None)
+    if not tai_khoan or tai_khoan.vai_tro != 'nguoi_thue' or not nguoi_thue:
+        return HttpResponse('Không có quyền xác nhận.', status=403)
+    hop_dong = get_object_or_404(HopDong.objects.select_for_update(), pk=hopdong_id, nguoi_thue=nguoi_thue)
+    if request.POST.get('dong_y') != '1':
+        return HttpResponse('Bạn cần đồng ý chính sách.', status=400)
+    if not hop_dong.chinh_sach_hop_le:
+        HopDong.objects.filter(pk=hop_dong.pk).update(
+            da_dong_y_chinh_sach=True,
+            ngay_dong_y_chinh_sach=timezone.now(),
+            noi_dung_chinh_sach=hop_dong.CHINH_SACH,
+        )
+    return redirect('hop_dong_cua_toi')
 
 
 @login_required

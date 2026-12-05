@@ -589,6 +589,21 @@ document.addEventListener('DOMContentLoaded', function () {
             text-align: center;
         }
     }
+    /* Sáu thẻ tài chính: ba cột đều nhau, ghi đè CSS dùng chung. */
+    body.dashboard .dashboard-page .stats-grid.stats-grid-finance {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    }
+    @media (max-width: 1100px) {
+        body.dashboard .dashboard-page .stats-grid.stats-grid-finance {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+    }
+    @media (max-width: 650px) {
+        body.dashboard .dashboard-page .stats-grid.stats-grid-finance {
+            grid-template-columns: 1fr !important;
+        }
+    }
+    .utility-cost { color: #0f766e; font-weight: 650; font-size: 12px; margin-top: 6px; }
     </style>
 {% endblock %}
 
@@ -691,6 +706,32 @@ document.addEventListener('DOMContentLoaded', function () {
             </div>
             <div class="stat-value">{{ so_phong_con_no }}</div>
             <div class="stat-note">Số phòng đang có khoản chưa thanh toán</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span class="stat-label">Điện tiêu thụ tháng này</span>
+                <span class="stat-icon icon-orange">⚡</span>
+            </div>
+            <div class="stat-value">{{ tong_so_dien|intcomma }} <small>kWh</small></div>
+            <div class="utility-cost">Tiền điện: {{ tong_tien_dien|floatformat:0|intcomma }} VNĐ</div>
+            <div class="stat-note">Tổng điện theo chỉ số đã ghi trong tháng</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span class="stat-label">Nước tiêu thụ tháng này</span>
+                <span class="stat-icon icon-blue">💧</span>
+            </div>
+            <div class="stat-value">{{ tong_so_nuoc|intcomma }} <small>m³</small></div>
+            <div class="utility-cost">Tiền nước: {{ tong_tien_nuoc|floatformat:0|intcomma }} VNĐ</div>
+            <div class="stat-note">Tổng nước theo chỉ số đã ghi trong tháng</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span class="stat-label">Tổng tiền điện nước tháng này</span>
+                <span class="stat-icon icon-purple">💵</span>
+            </div>
+            <div class="stat-value money">{{ tong_tien_dien_nuoc|floatformat:0|intcomma }}<small>VNĐ</small></div>
+            <div class="stat-note">Chi phí phát sinh, không phân biệt đã thanh toán hay chưa</div>
         </div>
     </div>
     <!-- ===================================== -->

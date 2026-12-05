@@ -1,3 +1,4 @@
+{% load dinh_dang_tien %}
 <!DOCTYPE html>
 
 <html lang="vi">
@@ -10,7 +11,7 @@
 
     <title>Thanh toán của tôi - Quản lý phòng trọ</title>
 
-    {% load humanize static %}
+    {% load l10n humanize static %}
 
     <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
@@ -190,7 +191,9 @@
             .modal-dialog { overflow-y:auto; }
         }
 
-    </style>
+    tbody tr:not(.empty-row) ~ .empty-row { display:none; }
+        .page, .topbar { visibility: visible; opacity: 1; }
+        </style>
 
 </head>
 
@@ -254,7 +257,7 @@
 
                 <small>Giá thuê phòng</small>
 
-                <h3>{% if danh_sach_thanh_toan %}{{ danh_sach_thanh_toan.0.tien_phong|floatformat:0|intcomma }} VNĐ{% else %}Chưa cập nhật{% endif %}</h3>
+                <h3>{% if danh_sach_thanh_toan %}{{ danh_sach_thanh_toan.0.tien_phong|tien_vnd }} VNĐ{% else %}Chưa cập nhật{% endif %}</h3>
 
             </div>
 
@@ -264,9 +267,9 @@
 
             <div class="panel-heading">
 
-                <h2>Lịch sử thanh toán</h2>
+                <h2>Khoản chưa thanh toán</h2>
 
-                <p>Danh sách chi phí và trạng thái thanh toán được ghi nhận theo từng tháng.</p>
+                <p>Các khoản cần thanh toán, đang chờ xác nhận hoặc cần bổ sung.</p>
 
             </div>
 
@@ -291,6 +294,7 @@
                         <tbody>
 
                             {% for tt in danh_sach_thanh_toan %}
+{% if tt.trang_thai != "da_thanh_toan" %}
 
                                 <tr>
 
@@ -298,15 +302,15 @@
 
                                     <td>{{ tt.phong.ten_phong|default:"—" }}</td>
 
-                                    <td>{{ tt.tien_phong|intcomma }} VNĐ</td>
+                                    <td>{{ tt.tien_phong|tien_vnd }} VNĐ</td>
 
-                                    <td>{{ tt.tien_dien|intcomma }} VNĐ</td>
+                                    <td>{{ tt.tien_dien|tien_vnd }} VNĐ</td>
 
-                                    <td>{{ tt.tien_nuoc|intcomma }} VNĐ</td>
+                                    <td>{{ tt.tien_nuoc|tien_vnd }} VNĐ</td>
 
-                                    <td>{{ tt.tien_khac|intcomma }} VNĐ</td>
+                                    <td>{{ tt.tien_khac|tien_vnd }} VNĐ</td>
 
-                                    <td class="money">{{ tt.tong_tien|intcomma }} VNĐ</td>
+                                    <td class="money">{{ tt.tong_tien|tien_vnd }} VNĐ</td>
 
                                     <td>
 
@@ -340,14 +344,115 @@
 
                                 </tr>
 
+{% endif %}
 {% endfor %}
 
-                        </tbody>
+                        <tr class="empty-row"><td colspan="8" class="empty">Bạn không có khoản nào cần thanh toán.</td></tr>
+</tbody>
 
                     </table>
 
                 </div>
 
+            {% else %}
+<div class="empty">Bạn không có khoản nào cần thanh toán.</div>
+{% endif %}
+</section>
+        <section class="panel">
+
+            <div class="panel-heading">
+
+                <h2>Lịch sử thanh toán</h2>
+
+                <p>Các khoản đã được Admin xác nhận thanh toán thành công.</p>
+
+            </div>
+
+            {% if danh_sach_thanh_toan %}
+
+                <div class="table-wrap">
+
+                    <table>
+
+                        <thead>
+
+                            <tr>
+
+                                <th>Tháng</th><th>Phòng</th><th>Tiền phòng</th><th>Tiền điện</th>
+
+                                <th>Tiền nước</th><th>Chi phí khác</th><th>Tổng tiền</th><th>Trạng thái / Thao tác</th>
+
+                            </tr>
+
+                        </thead>
+
+                        <tbody>
+
+                            {% for tt in danh_sach_thanh_toan %}
+{% if tt.trang_thai == "da_thanh_toan" %}
+
+                                <tr>
+
+                                    <td>{{ tt.thang|date:"d/m/Y" }}</td>
+
+                                    <td>{{ tt.phong.ten_phong|default:"—" }}</td>
+
+                                    <td>{{ tt.tien_phong|tien_vnd }} VNĐ</td>
+
+                                    <td>{{ tt.tien_dien|tien_vnd }} VNĐ</td>
+
+                                    <td>{{ tt.tien_nuoc|tien_vnd }} VNĐ</td>
+
+                                    <td>{{ tt.tien_khac|tien_vnd }} VNĐ</td>
+
+                                    <td class="money">{{ tt.tong_tien|tien_vnd }} VNĐ</td>
+
+                                    <td>
+
+                                        {% if tt.trang_thai == 'da_thanh_toan' %}
+
+                                            <span class="badge paid">Đã thanh toán</span>
+
+                                        {% elif tt.trang_thai == 'cho_xac_nhan' %}
+
+                                            <span class="badge waiting">Chờ Admin xác nhận</span>
+
+                                        {% elif tt.trang_thai == 'yeu_cau_bo_sung' %}
+
+                                            <span class="badge additional">Yêu cầu bổ sung</span>
+
+                                            {% if tt.ly_do_bo_sung %}<div class="reason">{{ tt.ly_do_bo_sung }}</div>{% endif %}
+
+                                            <div style="margin-top:10px;">
+
+                                                <button class="action-btn" type="button" aria-haspopup="dialog" onclick="openPayment('payment-{{ tt.pk }}')">Thanh toán bổ sung</button>
+
+                                            </div>
+
+                                        {% else %}
+
+                                            <button class="action-btn" type="button" aria-haspopup="dialog" onclick="openPayment('payment-{{ tt.pk }}')">Chưa thanh toán</button>
+
+                                        {% endif %}
+
+                                    </td>
+
+                                </tr>
+
+{% endif %}
+{% endfor %}
+
+                        <tr class="empty-row"><td colspan="8" class="empty">Chưa có lịch sử thanh toán.</td></tr>
+</tbody>
+
+                    </table>
+
+                </div>
+
+            {% else %}
+<div class="empty">Chưa có lịch sử thanh toán.</div>
+{% endif %}
+</section>
                 {% for tt in danh_sach_thanh_toan %}
 
                                 {% if tt.trang_thai == 'chua_thanh_toan' or tt.trang_thai == 'yeu_cau_bo_sung' %}
@@ -388,7 +493,7 @@
 
                                                         <small>{% if tt.trang_thai == 'yeu_cau_bo_sung' %}Số tiền còn thiếu{% else %}Tổng tiền thanh toán{% endif %}</small>
 
-                                                        <strong class="modal-amount">{% if tt.trang_thai == 'yeu_cau_bo_sung' %}{{ tt.so_tien_con_thieu|default:"Cần xác nhận"|intcomma }}{% else %}{{ tt.tong_tien|intcomma }}{% endif %} VNĐ</strong>
+                                                        <strong class="modal-amount">{% if tt.trang_thai == 'yeu_cau_bo_sung' %}{{ tt.so_tien_con_thieu|tien_vnd }}{% else %}{{ tt.tong_tien|tien_vnd }}{% endif %} VNĐ</strong>
 
                                                     </div>
 
@@ -424,13 +529,7 @@
 
                 {% endfor %}
 
-            {% else %}
 
-                <div class="empty">Chưa có thông tin thanh toán được cập nhật.</div>
-
-            {% endif %}
-
-        </section>
 
     {% endif %}
 

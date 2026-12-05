@@ -89,6 +89,11 @@ DATABASES = {
         'PASSWORD': os.getenv('MYSQL_PASSWORD', ''),
         'HOST': 'localhost',
         'PORT': '3306',
+
+        # Cơ sở dữ liệu dành riêng cho kiểm thử
+        'TEST': {
+            'NAME': 'test_quan_ly_phong_tro',
+        },
     }
 }
 
@@ -156,3 +161,5 @@ MAILERS = {
 LOGIN_URL = '/dang-nhap/'
 LOGIN_REDIRECT_URL = '/dashboard/'
 LOGOUT_REDIRECT_URL = '/'
+# Bỏ qua cảnh báo ràng buộc có điều kiện trên MySQL
+SILENCED_SYSTEM_CHECKS = ['models.W036']

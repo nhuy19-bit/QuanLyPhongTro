@@ -39,6 +39,7 @@ from quanly.views import (
 
 
 urlpatterns = [
+    path('hop-dong-cua-toi/<int:hopdong_id>/dong-y/', views.dong_y_chinh_sach, name='dong_y_chinh_sach'),
     path(
         'admin/thong-bao/<int:thong_bao_id>/da-doc/',
         views.danh_dau_da_doc_admin,

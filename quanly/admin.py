@@ -1,3 +1,7 @@
+from datetime import date
+from django.shortcuts import redirect
+from django.http import JsonResponse
+from django.urls import path, reverse
 from django.contrib import admin
 from django.contrib.auth.models import User
 from django.contrib import messages
@@ -166,6 +170,58 @@ class HopDongInlineFormSet(forms.BaseInlineFormSet):
             raise ValidationError('Phòng đang bảo trì, không thể tạo hợp đồng hiệu lực.')
 
 
+class DienNuocAdminForm(forms.ModelForm):
+    class Meta:
+        model = DienNuoc
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ('chi_so_dien_cu', 'chi_so_nuoc_cu'):
+            if name in self.fields:
+                field = self.fields[name]
+                field.required = False
+                field.disabled = True
+                field.widget.attrs.update({
+                    'data-chi-so-url': reverse('admin:quanly_diennuoc_chi_so_cu'),
+                    'data-phong-id': self.instance.phong_id or '',
+                    'data-record-id': self.instance.pk or '',
+                })
+                self.initial[name] = getattr(self.instance, name, 0)
+
+        if self.instance.pk and self.instance.da_khoa:
+            for field in self.fields.values():
+                field.disabled = True
+                field.help_text = 'Tháng đã qua - chỉ được xem.'
+
+
+def thanh_toan_da_khoa(obj):
+    return bool(obj and obj.pk and (
+        obj.trang_thai == 'da_thanh_toan'
+        or (obj.thang and obj.thang < timezone.localdate().replace(day=1))
+    ))
+
+
+class ThanhToanInlineForm(forms.ModelForm):
+    class Meta:
+        model = ThanhToan
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if thanh_toan_da_khoa(self.instance):
+            for field in self.fields.values():
+                field.disabled = True
+                field.help_text = 'Khoản thanh toán đã khóa - chỉ được xem.'
+
+
+class ThanhToanInlineFormSet(forms.BaseInlineFormSet):
+    def save_existing(self, form, instance, commit=True):
+        if thanh_toan_da_khoa(ThanhToan.objects.filter(pk=instance.pk).first()):
+            raise ValidationError('Khoản thanh toán đã khóa.')
+        return super().save_existing(form, instance, commit=commit)
+
+
 @admin.register(Phong)
 class PhongAdmin(admin.ModelAdmin):
     class Media:
@@ -174,9 +230,11 @@ class PhongAdmin(admin.ModelAdmin):
         }
     class DienNuocInline(admin.StackedInline):
         model = DienNuoc
+        form = DienNuocAdminForm
+        can_delete = False
         extra = 0
         template = 'admin/quanly/diennuoc/stacked.html'
-        show_change_link = True
+        show_change_link = False
 
         class Media:
             css = {
@@ -198,9 +256,12 @@ class PhongAdmin(admin.ModelAdmin):
 
     class ThanhToanInline(admin.StackedInline):
         model = ThanhToan
+        form = ThanhToanInlineForm
+        formset = ThanhToanInlineFormSet
+        can_delete = False
         extra = 0
         template = 'admin/quanly/thanhtoan/stacked.html'
-        show_change_link = True
+        show_change_link = False
         fields = (
             'thang',
             'tien_phong',
@@ -210,7 +271,10 @@ class PhongAdmin(admin.ModelAdmin):
             'tong_tien',
             'trang_thai',
         )
-        readonly_fields = ('tong_tien',)
+        readonly_fields = ('thang', 'tien_phong', 'tien_dien', 'tien_nuoc', 'tong_tien')
+
+        def has_add_permission(self, request, obj=None):
+            return False
 
     class HopDongInline(admin.StackedInline):
         model = HopDong
@@ -284,33 +348,19 @@ class PhongAdmin(admin.ModelAdmin):
     def ngay_tao_hien_thi(self, obj):
         return obj.ngay_tao.strftime('%d/%m/%Y %H:%M')
     def save_related(self, request, form, formsets, change):
-        # Lưu Điện nước, Thanh toán và Hợp đồng trước
         super().save_related(request, form, formsets, change)
-
         phong = form.instance
         dong_bo_trang_thai_phong(phong.pk)
         phong.refresh_from_db(fields=['trang_thai'])
 
-        # Duyệt danh sách điện nước của phòng
-        for dn in DienNuoc.objects.filter(phong=phong):
-            # Tìm hoặc tạo thanh toán cùng phòng, cùng tháng
-            thanh_toan, created = ThanhToan.objects.get_or_create(
-                phong=phong,
-                thang=dn.thang,
-                defaults={
-                    'tien_phong': phong.gia_phong,
-                    'tien_dien': dn.tien_dien(),
-                    'tien_nuoc': dn.tien_nuoc(),
-                }
-            )
+    def response_change(self, request, obj):
+        from django.http import HttpResponseRedirect
+        from django.urls import reverse
 
-            # Cập nhật tiền phòng, điện, nước
-            thanh_toan.tien_phong = phong.gia_phong
-            thanh_toan.tien_dien = dn.tien_dien()
-            thanh_toan.tien_nuoc = dn.tien_nuoc()
-
-            # Lưu để tự tính lại tổng tiền
-            thanh_toan.save()
+        if '_save' in request.POST:
+            self.message_user(request, 'Đã lưu thông tin phòng và cập nhật thanh toán.', messages.SUCCESS)
+            return HttpResponseRedirect(reverse('admin:quanly_phong_change', args=[obj.pk]))
+        return super().response_change(request, obj)
 
 
 class NguoiThueAdminForm(forms.ModelForm):
@@ -612,6 +662,7 @@ class HopDongAdmin(admin.ModelAdmin):
         'ngay_ket_thuc_hien_thi',
         'tien_coc_hien_thi',
         'trang_thai_hien_thi',
+        'xac_nhan_chinh_sach',
         ngay_tao_hien_thi,
     )
 
@@ -632,7 +683,11 @@ class HopDongAdmin(admin.ModelAdmin):
         '-ngay_bat_dau',
     )
 
-    readonly_fields = ('xuat_pdf',)
+    readonly_fields = ('xuat_pdf', 'xac_nhan_chinh_sach', 'ngay_dong_y_chinh_sach', 'noi_dung_chinh_sach')
+
+    @admin.display(description='Đồng ý chính sách', boolean=True)
+    def xac_nhan_chinh_sach(self, obj):
+        return bool(obj and obj.chinh_sach_hop_le)
 
     # =================================================
     # HIỂN THỊ DANH SÁCH CƠ SỞ TRƯỚC
@@ -711,6 +766,8 @@ class HopDongAdmin(admin.ModelAdmin):
         from django.urls import reverse
         from django.utils.html import format_html
 
+        if not obj.chinh_sach_hop_le:
+            return 'Chờ người thuê đồng ý chính sách.'
         url = reverse('hopdong_pdf', args=[obj.pk])
 
         return format_html(
@@ -770,10 +827,88 @@ class DienNuocCoSoFilter(admin.SimpleListFilter):
 # ĐIỆN NƯỚC
 @admin.register(DienNuoc)
 class DienNuocAdmin(admin.ModelAdmin):
+    form = DienNuocAdminForm
+
+    def changelist_view(self, request, extra_context=None):
+        today = timezone.localdate()
+        rooms = Phong.objects.filter(trang_thai='dang_thue').select_related('co_so').order_by('ten_phong')
+        co_so = request.GET.get('co_so')
+        if co_so and co_so.isdigit():
+            rooms = rooms.filter(co_so_id=co_so)
+        rows = []
+        if self.has_add_permission(request):
+            for room in rooms:
+                if DienNuoc.objects.filter(phong=room, thang__year=today.year, thang__month=today.month).exists():
+                    continue
+                obj = DienNuoc(phong=room, thang=today)
+                obj.cap_nhat_chi_so_cu()
+                rows.append({'id': room.pk, 'name': str(room), 'co_so': str(room.co_so or ''),
+                             'dien': obj.chi_so_dien_cu, 'nuoc': obj.chi_so_nuoc_cu})
+        return super().changelist_view(request, extra_context={**(extra_context or {}),
+            'quick_rooms': rows, 'quick_month': today.strftime('%m/%Y'),
+            'quick_can_add': self.has_add_permission(request)})
+
+    def nhap_nhanh(self, request):
+        from django.shortcuts import redirect
+        if request.method != 'POST' or not self.has_add_permission(request):
+            raise PermissionDenied
+        try:
+            with transaction.atomic():
+                room = Phong.objects.select_for_update().get(pk=int(request.POST.get('phong', '')), trang_thai='dang_thue')
+                today = timezone.localdate()
+                if DienNuoc.objects.filter(phong=room, thang__year=today.year, thang__month=today.month).exists():
+                    raise ValidationError('Phòng đã có điện nước tháng này.')
+                obj = DienNuoc(phong=room, thang=today,
+                    chi_so_dien_moi=int(request.POST.get('dien', '')),
+                    chi_so_nuoc_moi=int(request.POST.get('nuoc', '')))
+                obj.full_clean()
+                obj.save()
+            self.message_user(request, 'Đã lưu điện nước và tạo thanh toán.', messages.SUCCESS)
+        except (ValueError, TypeError, Phong.DoesNotExist, ValidationError) as exc:
+            self.message_user(request, str(exc), messages.ERROR)
+        return redirect('admin:quanly_diennuoc_changelist')
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.da_khoa:
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.da_khoa:
+            return False
+        return super().has_delete_permission(request, obj)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop('delete_selected', None)
+        return actions
+
+
+    class Media:
+        js = ('admin/quanly/diennuoc/tu_dong_chi_so_cu.js',)
+
+    def get_urls(self):
+        return [path('nhap-nhanh/', self.admin_site.admin_view(self.nhap_nhanh), name='quanly_diennuoc_nhap_nhanh'),
+                path('chi-so-cu/', self.admin_site.admin_view(self.chi_so_cu),
+                     name='quanly_diennuoc_chi_so_cu')] + super().get_urls()
+
+    def chi_so_cu(self, request):
+        if not (self.has_view_or_change_permission(request) or self.has_add_permission(request)):
+            raise PermissionDenied
+        try:
+            phong_id = int(request.GET.get('phong', ''))
+            thang = date.fromisoformat(request.GET.get('thang', ''))
+            pk = int(request.GET.get('pk') or 0)
+        except (ValueError, TypeError):
+            return JsonResponse({'error': 'Dữ liệu không hợp lệ'}, status=400)
+        obj = DienNuoc(phong_id=phong_id, thang=thang, pk=pk or None)
+        obj.cap_nhat_chi_so_cu()
+        return JsonResponse({'dien': obj.chi_so_dien_cu, 'nuoc': obj.chi_so_nuoc_cu})
+
     ten_chuc_nang = 'Điện nước'
     co_so_filter_field = 'phong__co_so_id'
 
-    change_list_template = 'admin/quanly/change_list.html'
+    change_list_template = 'admin/quanly/diennuoc/change_list.html'
 
     # CÁC CỘT HIỂN THỊ
     list_display = (
@@ -965,6 +1100,44 @@ class ThanhToanAdmin(admin.ModelAdmin):
 
     form = ThanhToanAdminForm
 
+    def has_change_permission(self, request, obj=None):
+        return not thanh_toan_da_khoa(obj) and super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return not thanh_toan_da_khoa(obj) and super().has_delete_permission(request, obj)
+
+    def get_actions(self, request):
+        actions = super().get_actions(request)
+        actions.pop('delete_selected', None)
+        return actions
+
+
+    def get_urls(self):
+        return [path('<int:pk>/xac-nhan/', self.admin_site.admin_view(
+            self.xac_nhan_nhanh), name='quanly_thanhtoan_xac_nhan_nhanh')] + super().get_urls()
+
+    @transaction.atomic
+    def xac_nhan_nhanh(self, request, pk):
+        from django.http import HttpResponseRedirect, HttpResponseNotAllowed
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        obj = ThanhToan.objects.select_for_update().filter(pk=pk).first()
+        if obj is None or not self.has_change_permission(request, obj):
+            raise PermissionDenied
+        url = reverse('admin:quanly_thanhtoan_changelist')
+        if obj.trang_thai != 'cho_xac_nhan' or not obj.hoa_don:
+            self.message_user(request, 'Hóa đơn không còn chờ xác nhận hoặc chưa có chứng từ.', messages.ERROR)
+            return HttpResponseRedirect(url)
+        amount = obj.tinh_tong_tien()
+        if amount < 0 or amount > 999999999999:
+            self.message_user(request, 'Tổng tiền không hợp lệ.', messages.ERROR)
+            return HttpResponseRedirect(url)
+        obj.so_tien_da_nhan = amount
+        obj.trang_thai = 'da_thanh_toan'
+        self.save_model(request, obj, None, True)
+        self.message_user(request, 'Đã xác nhận thanh toán.', messages.SUCCESS)
+        return HttpResponseRedirect(url)
+
     change_list_template = 'admin/quanly/change_list.html'
 
     list_display = (
@@ -993,6 +1166,7 @@ class ThanhToanAdmin(admin.ModelAdmin):
 
     readonly_fields = (
         'tong_tien_o_co_khung',
+        'so_tien_con_thieu_hien_thi',
         'xem_hoa_don',
         'ngay_gui_hoa_don',
         'ngay_thanh_toan',
@@ -1007,6 +1181,7 @@ class ThanhToanAdmin(admin.ModelAdmin):
         'tien_nuoc',
         'tien_khac',
         'tong_tien_o_co_khung',
+        'so_tien_con_thieu_hien_thi',
         'trang_thai',
         'xem_hoa_don',
         'ngay_gui_hoa_don',
@@ -1016,6 +1191,12 @@ class ThanhToanAdmin(admin.ModelAdmin):
         'nguoi_duyet',
         'ghi_chu',
     )
+
+    @admin.display(description='Số tiền còn thiếu')
+    def so_tien_con_thieu_hien_thi(self, obj):
+        if not obj or not obj.pk:
+            return '—'
+        return dinh_dang_tien(obj.so_tien_con_thieu)
 
     @admin.display(description='Tổng tiền')
     def tong_tien_o_co_khung(self, obj):
@@ -1071,6 +1252,14 @@ class ThanhToanAdmin(admin.ModelAdmin):
         ordering='trang_thai'
     )
     def trang_thai_hien_thi(self, obj):
+        if thanh_toan_da_khoa(obj):
+            return format_html('{} <span style="color:#64748b">(Đã khóa)</span>', obj.get_trang_thai_display())
+        if obj.trang_thai == 'cho_xac_nhan' and obj.hoa_don:
+            return format_html(
+                '<span>Chờ xác nhận</span><br>'
+                '<button type="submit" form="changelist-form" formaction="{}" formmethod="post" formnovalidate '
+                'style="background:#098b80;color:white;padding:6px 9px;border:0;border-radius:5px;cursor:pointer;margin-top:5px">Xác nhận</button>',
+                reverse('admin:quanly_thanhtoan_xac_nhan_nhanh', args=[obj.pk]))
         return obj.get_trang_thai_display()
 
     # ======================================================
@@ -1664,70 +1853,35 @@ class ThongBaoAdmin(admin.ModelAdmin):
     # LƯU VÀ GỬI THÔNG BÁO
     # =================================================
 
+    @transaction.atomic
     def save_model(self, request, obj, form, change):
-
         if not change and form.cleaned_data.get('gui_tat_ca'):
+            ids = list(NguoiThue.objects.filter(
+                tai_khoan__isnull=False,
+                tai_khoan__vai_tro='nguoi_thue'
+            ).order_by('pk').values_list('pk', flat=True))
+            if not ids:
+                raise ValidationError('Không còn người thuê nhận thông báo.')
 
-            nguoi_thue_list = list(
-                NguoiThue.objects.filter(
-                    tai_khoan__isnull=False,
-                    tai_khoan__vai_tro='nguoi_thue'
-                ).values_list('pk', flat=True)
-            )
-
-            if not nguoi_thue_list:
-                return
-
-            with transaction.atomic():
-                ThongBao.objects.bulk_create([
-                    ThongBao(
-                        nguoi_thue_id=nguoi_thue_id,
-                        tieu_de=obj.tieu_de,
-                        noi_dung=obj.noi_dung,
-                        loai=obj.loai,
-                        da_doc=False,
-                    )
-                    for nguoi_thue_id in nguoi_thue_list
-                ])
-
-            obj.pk = None
-            obj._state.adding = True
-            self._gui_tat_ca_count = len(nguoi_thue_list)
+            obj.nguoi_thue_id = ids[0]
+            super().save_model(request, obj, form, change)
+            ThongBao.objects.bulk_create([
+                ThongBao(nguoi_thue_id=pk, tieu_de=obj.tieu_de,
+                         noi_dung=obj.noi_dung, loai=obj.loai, da_doc=False)
+                for pk in ids[1:]
+            ])
+            request._gui_tat_ca_count = len(ids)
             return
-
         super().save_model(request, obj, form, change)
 
-    # =================================================
-    # KHÔNG LƯU TRÙNG KHI GỬI TẤT CẢ
-    # =================================================
-
-    def save_related(self, request, form, formsets, change):
-        if getattr(self, '_gui_tat_ca_count', None) is not None:
-            return
-
-        super().save_related(request, form, formsets, change)
-
-    # =================================================
-    # THÔNG BÁO SAU KHI GỬI
-    # =================================================
-
     def response_add(self, request, obj, post_url_continue=None):
-        count = getattr(self, '_gui_tat_ca_count', None)
-
+        count = getattr(request, '_gui_tat_ca_count', None)
         if count is not None:
-            del self._gui_tat_ca_count
-
-            self.message_user(
-                request,
+            self.message_user(request,
                 f'Đã gửi thông báo thành công cho {count} người thuê.',
-                messages.SUCCESS
-            )
-
+                messages.SUCCESS)
             return redirect('admin:quanly_thongbao_changelist')
-
-        return super().response_add(
-            request, obj, post_url_continue
-        )
+        return super().response_add(request, obj, post_url_continue)
 
     # =================================================
     # HIỂN THỊ NGƯỜI NHẬN

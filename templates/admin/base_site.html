@@ -72,6 +72,41 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    // Khôi phục ô chọn tất cả trên danh sách tài khoản.
+    const table = document.querySelector('body.model-taikhoan #changelist-form #result_list');
+    if (table) {
+        const rows = Array.from(table.querySelectorAll('tbody input[name="_selected_action"]'));
+        const header = table.querySelector('thead th');
+        if (rows.length && header) {
+            let toggle = table.querySelector('#action-toggle');
+            if (!toggle) {
+                toggle = document.createElement('input');
+                toggle.type = 'checkbox';
+                toggle.id = 'action-toggle';
+                header.prepend(toggle);
+            }
+            toggle.setAttribute('aria-label', 'Chọn tất cả tài khoản trên trang');
+            toggle.title = 'Chọn tất cả tài khoản trên trang';
+            const sync = function () {
+                const count = rows.filter(row => row.checked).length;
+                toggle.checked = count === rows.length;
+                toggle.indeterminate = count > 0 && count < rows.length;
+            };
+            toggle.addEventListener('change', function () {
+                const checked = toggle.checked;
+                rows.forEach(function (row) {
+                    if (row.checked !== checked) {
+                        row.checked = checked;
+                        row.dispatchEvent(new Event('change', {bubbles: true}));
+                    }
+                });
+                sync();
+            });
+            rows.forEach(row => row.addEventListener('change', sync));
+            sync();
+        }
+    }
+
     const moneyFields = [
         'gia_phong',
         'tien_coc',
@@ -692,7 +727,7 @@ body.change-form .inline-group .tabular select {
     max-width: 100%;
 }
 
-Hien thi cac dong lien quan theo cung dang form ngang voi P101.
+/* Hiển thị các dòng liên quan theo cùng dạng form ngang với P101. */
 body.change-form .inline-group .tabular thead {
     display: none;
 }
@@ -722,31 +757,31 @@ body.change-form .inline-group .tabular tbody tr.form-row > td.delete {
 }
 
 body.change-form .dien-nuoc-inline .tabular tbody tr.form-row > td:nth-child(2)::before {
-    content: "Thang";
+    content: "Tháng";
 }
 
 body.change-form .dien-nuoc-inline .tabular tbody tr.form-row > td:nth-child(3)::before {
-    content: "Chi so dien cu";
+    content: "Chỉ số điện cũ";
 }
 
 body.change-form .dien-nuoc-inline .tabular tbody tr.form-row > td:nth-child(4)::before {
-    content: "Chi so dien moi";
+    content: "Chỉ số điện mới";
 }
 
 body.change-form .dien-nuoc-inline .tabular tbody tr.form-row > td:nth-child(5)::before {
-    content: "Chi so nuoc cu";
+    content: "Chỉ số nước cũ";
 }
 
 body.change-form .dien-nuoc-inline .tabular tbody tr.form-row > td:nth-child(6)::before {
-    content: "Chi so nuoc moi";
+    content: "Chỉ số nước mới";
 }
 
 body.change-form .dien-nuoc-inline .tabular tbody tr.form-row > td:nth-child(7)::before {
-    content: "Don gia dien";
+    content: "Đơn giá điện";
 }
 
 body.change-form .dien-nuoc-inline .tabular tbody tr.form-row > td:nth-child(8)::before {
-    content: "Don gia nuoc";
+    content: "Đơn giá nước";
 }
 
 body.change-form #dien-nuoc-group .tabular tbody tr.form-row > td::before {
@@ -758,51 +793,51 @@ body.change-form #dien-nuoc-group .tabular tbody tr.form-row > td::before {
 }
 
 body.change-form .thanh-toan-inline .tabular tbody tr.form-row > td:nth-child(2)::before {
-    content: "Thang";
+    content: "Tháng";
 }
 
 body.change-form .thanh-toan-inline .tabular tbody tr.form-row > td:nth-child(3)::before {
-    content: "Tien phong";
+    content: "Tiền phòng";
 }
 
 body.change-form .thanh-toan-inline .tabular tbody tr.form-row > td:nth-child(4)::before {
-    content: "Tien dien";
+    content: "Tiền điện";
 }
 
 body.change-form .thanh-toan-inline .tabular tbody tr.form-row > td:nth-child(5)::before {
-    content: "Tien nuoc";
+    content: "Tiền nước";
 }
 
 body.change-form .thanh-toan-inline .tabular tbody tr.form-row > td:nth-child(6)::before {
-    content: "Tien khac";
+    content: "Tiền khác";
 }
 
 body.change-form .thanh-toan-inline .tabular tbody tr.form-row > td:nth-child(7)::before {
-    content: "Tong tien";
+    content: "Tổng tiền";
 }
 
 body.change-form .thanh-toan-inline .tabular tbody tr.form-row > td:nth-child(8)::before {
-    content: "Trang thai";
+    content: "Trạng thái";
 }
 
 body.change-form .hop-dong-inline .tabular tbody tr.form-row > td:nth-child(2)::before {
-    content: "Nguoi thue";
+    content: "Người thuê";
 }
 
 body.change-form .hop-dong-inline .tabular tbody tr.form-row > td:nth-child(3)::before {
-    content: "Ngay bat dau";
+    content: "Ngày bắt đầu";
 }
 
 body.change-form .hop-dong-inline .tabular tbody tr.form-row > td:nth-child(4)::before {
-    content: "Ngay ket thuc";
+    content: "Ngày kết thúc";
 }
 
 body.change-form .hop-dong-inline .tabular tbody tr.form-row > td:nth-child(5)::before {
-    content: "Tien coc";
+    content: "Tiền cọc";
 }
 
 body.change-form .hop-dong-inline .tabular tbody tr.form-row > td:nth-child(6)::before {
-    content: "Trang thai";
+    content: "Trạng thái";
 }
 
 body.change-form .hop-dong-inline .tabular tbody tr.form-row {
@@ -1006,7 +1041,7 @@ a.button {
 }
 
 /* =====================================
-   DASHBOARD - MO RONG VA DONG BO THE
+   DASHBOARD - MỞ RỘNG VÀ ĐỒNG BỘ THẺ
    ===================================== */
 
 body.dashboard #main {
@@ -1167,6 +1202,26 @@ body.dashboard .management-card {
     font-weight: inherit !important; line-height: inherit !important;
 }
 #user-tools .admin-contract-read-label { color: #64748b !important; font-weight: 600 !important; }
+
+/* Hiện ô chọn tất cả ở đầu bảng tài khoản. */
+body.model-taikhoan #result_list thead #action-toggle {
+    display: inline-block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    appearance: auto !important;
+    width: 14px !important;
+    height: 14px !important;
+    margin: 0 !important;
+    cursor: pointer;
+    accent-color: #108580;
+}
+body.model-taikhoan #result_list thead th:first-child {
+    display: table-cell !important;
+    visibility: visible !important;
+    text-align: center;
+    vertical-align: middle;
+}
+
 </style>
 
 {% endblock %}

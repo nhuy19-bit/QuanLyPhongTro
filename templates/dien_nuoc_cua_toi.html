@@ -1,10 +1,11 @@
+{% load dinh_dang_tien %}
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Điện &amp; nước của tôi - Quản lý phòng trọ</title>
-    {% load humanize %}
+    {% load l10n humanize %}
     <link
         href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
         rel="stylesheet"
@@ -280,7 +281,7 @@
                     <small>Giá thuê phòng</small>
                     <h3>
                         {% if danh_sach_dien_nuoc %}
-                            {{ danh_sach_dien_nuoc.0.phong.gia_phong|floatformat:0|intcomma }}VNĐ
+                            {{ danh_sach_dien_nuoc.0.phong.gia_phong|tien_vnd }} VNĐ
                         {% else %}
                             Chưa cập nhật
                         {% endif %}
@@ -317,11 +318,11 @@
                                         <td>{{ dn.chi_so_dien_cu }} kWh</td>
                                         <td>{{ dn.chi_so_dien_moi }} kWh</td>
                                         <td>{{ dn.so_dien_su_dung }} kWh</td>
-                                        <td class="money">{{ dn.tien_dien|intcomma }}VNĐ</td>
+                                        <td class="money">{{ dn.tien_dien|tien_vnd }} VNĐ</td>
                                         <td>{{ dn.chi_so_nuoc_cu }} m³</td>
                                         <td>{{ dn.chi_so_nuoc_moi }} m³</td>
                                         <td>{{ dn.so_nuoc_su_dung }} m³</td>
-                                        <td class="money">{{ dn.tien_nuoc|intcomma }}VNĐ</td>
+                                        <td class="money">{{ dn.tien_nuoc|tien_vnd }} VNĐ</td>
                                     </tr>
                                 {% endfor %}
                             </tbody>
@@ -353,11 +354,11 @@
                                 {% for tt in danh_sach_thanh_toan %}
                                     <tr>
                                         <td>{{ tt.thang|date:"d/m/Y" }}</td>
-                                        <td>{{ tt.tien_phong|intcomma }}VNĐ</td>
-                                        <td>{{ tt.tien_dien|intcomma }}VNĐ</td>
-                                        <td>{{ tt.tien_nuoc|intcomma }}VNĐ</td>
-                                        <td>{{ tt.tien_khac|intcomma }}VNĐ</td>
-                                        <td class="money">{{ tt.tong_tien|intcomma }}VNĐ</td>
+                                        <td>{{ tt.tien_phong|tien_vnd }} VNĐ</td>
+                                        <td>{{ tt.tien_dien|tien_vnd }} VNĐ</td>
+                                        <td>{{ tt.tien_nuoc|tien_vnd }} VNĐ</td>
+                                        <td>{{ tt.tien_khac|tien_vnd }} VNĐ</td>
+                                        <td class="money">{{ tt.tong_tien|tien_vnd }} VNĐ</td>
                                         <td>
                                             {% if tt.trang_thai == 'da_thanh_toan' %}
                                                 <span class="badge paid">Đã thanh toán</span>
