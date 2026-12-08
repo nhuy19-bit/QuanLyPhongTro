@@ -203,7 +203,7 @@
         .profile-field label { display:block; color:#64748b; font-size:12px; margin-bottom:7px; }
         .profile-value { background:#f8fafc; border:1px solid #e2e8f0; border-radius:9px; padding:12px; overflow-wrap:anywhere; font-size:14px; }
         @media(max-width:560px) { .profile-grid { grid-template-columns:1fr; } }
-        .logout { padding: 8px 12px; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; color: white; text-decoration: none; font-size: 12px; font-weight: 700; }
+        .logout { background: transparent; cursor: pointer; font-family: inherit; padding: 8px 12px; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; color: white; text-decoration: none; font-size: 12px; font-weight: 700; }
         .logout:hover { background: rgba(255,255,255,.1); }
         .page { padding: 44px 0 64px; }
         .eyebrow { color: var(--blue); font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
@@ -307,9 +307,10 @@
             {{ request.user.first_name|default:request.user.username }}
         </button>
 
-        <a class="logout" href="{% url 'logout' %}">
-            Đăng xuất
-        </a>
+        <form method="post" action="{% url 'logout' %}" style="margin: 0;">
+            {% csrf_token %}
+            <button type="submit" class="logout">Đăng xuất</button>
+        </form>
 
     </div>
 
