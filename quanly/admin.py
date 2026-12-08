@@ -118,7 +118,7 @@ class CoSoAdmin(admin.ModelAdmin):
     change_form_template = 'admin/quanly/coso/change_form.html'
 
     # Ẩn trường mô tả khi thêm và sửa cơ sở
-    exclude = ('mo_ta',)
+    exclude = ('mo_ta', 'nguoi_quan_ly')
 
     list_display = (
         'ten_co_so_link',
@@ -129,6 +129,11 @@ class CoSoAdmin(admin.ModelAdmin):
 
     search_fields = ('ten_co_so', 'dia_chi')
     ordering = ('ten_co_so',)
+
+    def save_model(self, request, obj, form, change):
+        if not obj.nguoi_quan_ly_id:
+            obj.nguoi_quan_ly = request.user
+        super().save_model(request, obj, form, change)
 
     @admin.display(description='Tên cơ sở', ordering='ten_co_so')
     def ten_co_so_link(self, obj):

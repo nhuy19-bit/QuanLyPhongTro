@@ -7,6 +7,14 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 
 class CoSo(models.Model):
+    nguoi_quan_ly = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name='co_so_quan_ly',
+        null=False,
+        blank=False,
+        verbose_name='Người quản lý',
+    )
     ten_co_so = models.CharField(max_length=100, unique=True, verbose_name='Tên cơ sở')
     dia_chi = models.CharField(max_length=255, blank=True, verbose_name='Địa chỉ')
     mo_ta = models.TextField(blank=True, verbose_name='Mô tả')

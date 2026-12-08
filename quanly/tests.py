@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -17,7 +19,8 @@ class QuanLyTest(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.today = timezone.localdate()
-        cls.co_so = CoSo.objects.create(ten_co_so='Co so kiem thu')
+        cls.quan_ly = User.objects.create_superuser(username='test_admin', password='TestAdmin!123')
+        cls.co_so = CoSo.objects.create(ten_co_so='Co so kiem thu', nguoi_quan_ly=cls.quan_ly)
         cls.phong = Phong.objects.create(co_so=cls.co_so, ten_phong='TEST101',
                                         gia_phong=2000000, dien_tich=20)
         cls.user = User.objects.create_user(username='test_tenant', password='TestPass!123')
@@ -46,7 +49,7 @@ class QuanLyTest(TestCase):
         self.assertTrue(response.context['error'])
 
     def test_tc03_them_co_so(self):
-        obj = CoSo.objects.create(ten_co_so='Co so mau 2', dia_chi='Dia chi mau')
+        obj = CoSo.objects.create(ten_co_so='Co so mau 2', dia_chi='Dia chi mau', nguoi_quan_ly=self.quan_ly)
         self.assertTrue(CoSo.objects.filter(pk=obj.pk, dia_chi='Dia chi mau').exists())
 
     def test_tc04_them_phong(self):
@@ -125,3 +128,43 @@ class QuanLyTest(TestCase):
         response = self.client.get(reverse('admin_dashboard'))
         self.assertEqual(response.status_code, 302)
         self.assertTrue(response.url.startswith(reverse('admin:login')))
+
+    def test_tc16_mot_quan_ly_nhieu_co_so(self):
+        co_so_2 = CoSo.objects.create(ten_co_so='Co so thu hai', nguoi_quan_ly=self.quan_ly)
+        self.assertEqual(co_so_2.nguoi_quan_ly_id, self.co_so.nguoi_quan_ly_id)
+        self.assertEqual(CoSo.objects.filter(nguoi_quan_ly=self.quan_ly).count(), 2)
+
+    def test_tc17_admin_tu_dong_gan_quan_ly(self):
+        self.client.force_login(self.quan_ly)
+        response = self.client.post(reverse('admin:quanly_coso_add'), {
+            'ten_co_so': 'Co so tu dong', 'dia_chi': 'Dia chi test', '_save': '1',
+        })
+        self.assertEqual(response.status_code, 302)
+        obj = CoSo.objects.get(ten_co_so='Co so tu dong')
+        self.assertEqual(obj.nguoi_quan_ly_id, self.quan_ly.pk)
+
+    def test_tc18_co_so_bat_buoc_co_quan_ly(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                CoSo.objects.create(ten_co_so='Co so thieu quan ly', nguoi_quan_ly=None)
+
+    def test_tc19_bao_ve_tai_khoan_quan_ly(self):
+        with self.assertRaises(ProtectedError):
+            self.quan_ly.delete()
+        self.assertTrue(User.objects.filter(pk=self.quan_ly.pk).exists())
+
+    def test_tc20_sua_co_so_giu_nguyen_quan_ly(self):
+        self.client.force_login(self.quan_ly)
+        response = self.client.post(reverse('admin:quanly_coso_change', args=[self.co_so.pk]), {
+            'ten_co_so': 'Co so da sua', 'dia_chi': 'Dia chi moi', '_save': '1',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.co_so.refresh_from_db()
+        self.assertEqual(self.co_so.ten_co_so, 'Co so da sua')
+        self.assertEqual(self.co_so.nguoi_quan_ly_id, self.quan_ly.pk)
+
+    def test_tc21_mot_co_so_nhieu_phong(self):
+        Phong.objects.create(co_so=self.co_so, ten_phong='TEST103',
+                             gia_phong=1500000, dien_tich=18)
+        self.assertEqual(Phong.objects.filter(co_so=self.co_so).count(), 2)
+        self.assertEqual(Phong.objects.filter(co_so__nguoi_quan_ly=self.quan_ly).count(), 2)
